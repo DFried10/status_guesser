@@ -1,0 +1,14 @@
+[Unit]
+Description=Status Guesser
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/status_guesser
+ExecStart=/usr/bin/node dist/server/server.js
+Environment=PORT=3000
+# Environment=DATA_DIR=/opt/status_guesser
+Restart=always
+User=www-data
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+public/app.js
+.DS_Store
+
+# Post data
+*_fbposts/

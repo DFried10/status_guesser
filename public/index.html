@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Who Posted It?</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Who Posted It?</h1>
+      <p id="friends" class="muted"></p>
+    </header>
+
+    <article id="card" class="card">Loading…</article>
+
+    <div id="answer" class="answer" aria-live="polite"></div>
+
+    <div class="controls">
+      <button id="reveal" class="primary">Reveal</button>
+      <button id="next">Next status →</button>
+    </div>
+    <p class="muted small"><span id="counter"></span> · Space = reveal / next</p>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
