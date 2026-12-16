@@ -7,7 +7,12 @@ type Post = {
   comments: number;
   commentList: PostComment[];
 };
-type RevealedPost = Post & { author: string; name: string; commentList: { name: string; text: string }[] };
+type RevealedPost = Post & {
+  author: string;
+  name: string;
+  avatar?: string;
+  commentList: { name: string; text: string }[];
+};
 
 const HIDDEN = "???";
 
@@ -51,11 +56,18 @@ function richText(text: string, className: string): HTMLElement {
 }
 
 const COLORS = ["#e9711c", "#1b74e4", "#42b72a", "#9360f7", "#f02849", "#00a400", "#e4a11b", "#0a7b83"];
-function avatar(name: string | null, size: "lg" | "sm", mystery: boolean): HTMLElement {
+function avatar(name: string | null, size: "lg" | "sm", mystery: boolean, photo?: string): HTMLElement {
   const a = el("div", `avatar ${size}`);
   if (!name || mystery) {
     a.classList.add("mystery");
     a.textContent = name?.match(/\d+$/)?.[0] ?? "?"; // "Commenter 2" -> "2"
+    return a;
+  }
+  if (photo) {
+    const img = el("img");
+    img.src = photo;
+    img.alt = name;
+    a.append(img);
     return a;
   }
   let h = 0;
@@ -71,12 +83,13 @@ function avatar(name: string | null, size: "lg" | "sm", mystery: boolean): HTMLE
 
 function renderPost(post: Post | RevealedPost, who: string | null): void {
   card.replaceChildren();
+  const photo = "avatar" in post ? post.avatar : undefined;
 
   const header = el("div", "post-header");
   const meta = el("div", "meta");
   meta.append(el("div", who ? "name" : "name hidden", who ?? "Who posted this?"));
   if (post.date) meta.append(el("div", "date", `${post.date} · 👥`));
-  header.append(avatar(who, "lg", false), meta, el("div", "dots", "•••"));
+  header.append(avatar(who, "lg", false, photo), meta, el("div", "dots", "•••"));
 
   const body = richText(post.text, "post-text");
 
@@ -93,7 +106,8 @@ function renderPost(post: Post | RevealedPost, who: string | null): void {
       // Before Reveal, names are placeholders ("Commenter 1") or null for the author.
       const anon = who === null;
       bubble.append(el("div", anon ? "c-name hidden" : "c-name", c.name ?? HIDDEN), richText(c.text, "c-text"));
-      row.append(avatar(c.name, "sm", anon), bubble);
+      const own = who !== null && c.name?.toLowerCase() === who.toLowerCase(); // the author replying
+      row.append(avatar(c.name, "sm", anon, own ? photo : undefined), bubble);
       list.append(row);
     }
     card.append(list);

@@ -238,7 +238,8 @@ function main(): void {
     const done = new Set(existing.posts.map((p) => p.source));
 
     const images = readdirSync(dir)
-      .filter((f) => IMAGE_EXTS.has(path.extname(f).toLowerCase()) && !f.startsWith("."))
+      // avatar.jpg etc. is a profile photo, not a screenshot (same check as src/server/statuses.ts)
+      .filter((f) => IMAGE_EXTS.has(path.extname(f).toLowerCase()) && !f.startsWith(".") && !/^avatar\.[a-z]+$/i.test(f))
       .filter((f) => !done.has(f))
       .sort();
 

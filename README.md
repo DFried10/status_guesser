@@ -17,6 +17,8 @@ Inside a folder:
   Just had the BEST burrito of my life
   Who else is watching the game tonight?? Go team!
   ```
+- **Profile photo** (optional): name it `avatar.jpg` (or `.png`, `.gif`, `.webp`; not `.heic`).
+  It replaces the initials circle after Reveal. It's never sent before Reveal, and `npm run extract` ignores it.
 
 ### Extracting screenshots
 

@@ -9,12 +9,16 @@ import path from "node:path";
  *     posts.json   -> generated from screenshots by `npm run extract` (hand-editable)
  *     *.txt        -> plain text statuses, one per non-empty line
  *     *.png/.jpg   -> source screenshots; NEVER served (they show the poster's name)
+ *     avatar.jpg   -> optional profile photo (.jpg/.jpeg/.png/.gif/.webp), shown only after Reveal
  *
  * The friend's display name comes from the folder name: "sara_fbposts" -> "Sara".
  */
 
 const FOLDER_SUFFIX = "_fbposts";
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic"]);
+/** A profile photo, not a screenshot. Kept in sync with the same check in scripts/extract.ts. */
+export const isAvatarFile = (name: string) => /^avatar\.[a-z]+$/i.test(name);
+const AVATAR_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp"]); // what browsers can show
 
 export type Comment = { name: string; text: string };
 
@@ -27,10 +31,11 @@ export type Status = {
   likes: number;
   comments: number;
   commentList: Comment[];
+  avatar?: string; // URL of the author's photo, if their folder has one
 };
 
 /** What the browser gets before Reveal: no author, no real names anywhere (see toPublic). */
-export type PublicStatus = Omit<Status, "author" | "name" | "commentList"> & {
+export type PublicStatus = Omit<Status, "author" | "name" | "commentList" | "avatar"> & {
   commentList: { name: string | null; text: string }[];
 };
 
@@ -104,11 +109,13 @@ function parseTextFile(contents: string): string[] {
     .filter((s) => s.length > 0);
 }
 
-export type LoadResult = { statuses: Status[]; warnings: string[] };
+/** avatars maps the id in an /api/avatar/<id> URL to the photo's file path. */
+export type LoadResult = { statuses: Status[]; warnings: string[]; avatars: Map<string, string> };
 
 export async function loadStatuses(dataDir: string): Promise<LoadResult> {
   const statuses: Status[] = [];
   const warnings: string[] = [];
+  const avatars = new Map<string, string>();
   const entries = await readdir(dataDir, { withFileTypes: true });
 
   for (const entry of entries) {
@@ -117,6 +124,18 @@ export async function loadStatuses(dataDir: string): Promise<LoadResult> {
     const author = displayName(entry.name);
     const files = await readdir(folderPath, { withFileTypes: true });
     const covered = new Set<string>();
+    const firstStatus = statuses.length;
+
+    // The URL uses a hash, not the name, so it doesn't say whose photo it is.
+    let avatarUrl: string | undefined;
+    const avatarFile = files.find((f) => f.isFile() && isAvatarFile(f.name));
+    if (avatarFile && AVATAR_EXTS.has(path.extname(avatarFile.name).toLowerCase())) {
+      const id = makeId(entry.name, avatarFile.name);
+      avatars.set(id, path.join(folderPath, avatarFile.name));
+      avatarUrl = `/api/avatar/${id}`;
+    } else if (avatarFile) {
+      warnings.push(`${entry.name}/${avatarFile.name}: browsers can't show this format; save it as avatar.jpg`);
+    }
 
     const postsFile = files.find((f) => f.name === "posts.json");
     if (postsFile) {
@@ -144,7 +163,7 @@ export async function loadStatuses(dataDir: string): Promise<LoadResult> {
     }
 
     for (const f of files) {
-      if (!f.isFile() || f.name.startsWith(".")) continue;
+      if (!f.isFile() || f.name.startsWith(".") || isAvatarFile(f.name)) continue;
       const ext = path.extname(f.name).toLowerCase();
       if (IMAGE_EXTS.has(ext) && !covered.has(f.name)) {
         warnings.push(`${entry.name}/${f.name} has not been extracted yet (run: npm run extract)`);
@@ -164,6 +183,7 @@ export async function loadStatuses(dataDir: string): Promise<LoadResult> {
         });
       }
     }
+    if (avatarUrl) for (const s of statuses.slice(firstStatus)) s.avatar = avatarUrl;
   }
-  return { statuses, warnings };
+  return { statuses, warnings, avatars };
 }
