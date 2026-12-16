@@ -5,16 +5,31 @@ A random old status is shown, everyone guesses, then someone clicks **Reveal**.
 ## Adding statuses
 
 Each friend gets a folder named `<name>_fbposts` (e.g. `sara_fbposts` → "Sara").
-Folders are picked up automatically (within ~5 seconds, no restart needed).
+Folders are picked up automatically (within ~5 seconds, no restart needed), but screenshots
+must be extracted first (see below).
 
 Inside a folder:
-- **Images** (`.png .jpg .jpeg .gif .webp`): one status per image.
+- **Screenshots** (`.png .jpg .jpeg .gif .webp .heic`): turned into `posts.json` by `npm run extract`.
+  The images themselves are never shown in the game.
 - **Text files** (`.txt`): one status per line (blank lines are ignored):
 
   ```
   Just had the BEST burrito of my life
   Who else is watching the game tonight?? Go team!
   ```
+
+### Extracting screenshots
+
+After adding images, run this on a Mac (it uses macOS's built-in OCR):
+
+```sh
+npm run extract
+```
+
+It reads only images that aren't already in that folder's `posts.json`, so manual edits are kept.
+(`npm run extract -- --force` redoes every image and **overwrites manual edits**.)
+
+Then check the new entries in `posts.json`: fix any OCR typos by hand, or add `"skip": true` to hide a post.
 
 By default the server looks for these folders in the project root; set `DATA_DIR` to look elsewhere.
 
@@ -65,7 +80,14 @@ ssh status-droplet 'chown -R www-data:www-data /opt/status_guesser && systemctl 
 
 ### Add or change statuses only
 
-Same `rsync` + `chown`, no build or restart needed (new folders are picked up within ~5 seconds):
+If you added screenshots, extract them first and check the resulting `posts.json`
+(see [Extracting screenshots](#extracting-screenshots)):
+
+```sh
+npm run extract
+```
+
+Then the same `rsync` + `chown`, no build or restart needed (changes are picked up within ~5 seconds):
 
 ```sh
 rsync -av --exclude node_modules --exclude .DS_Store --exclude scripts ./ status-droplet:/opt/status_guesser/
@@ -114,5 +136,10 @@ certbot --nginx -d guess.derekf.dev --redirect   # adds the HTTPS parts automati
 
 ## How it hides the answer
 
-The browser never gets the author or folder names with a status. Images are served
-at `/img/<opaque id>`, and the author comes from `/api/reveal/<id>` only after Reveal is clicked.
+Before Reveal, the browser gets each status (text, date, likes, comments) and the list of players from `/api/statuses`, with identifying details removed:
+
+- The author is left out, and players' names are replaced with `???` in the status and comments.
+- Commenters are shown as "Commenter 1", "Commenter 2", and so on (the author's own comments show as `???`).
+- Screenshots are never served, since they show the poster's name.
+
+The author and real names come from `/api/reveal/<id>` only after Reveal is clicked.

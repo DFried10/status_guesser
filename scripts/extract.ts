@@ -44,6 +44,14 @@ const UPDATED_RE = /^(.+?) updated (?:her|his|their) status\.?$/i;
 // Facebook's "Liked by author" badge on comments.
 const BY_AUTHOR_RE = /[•·\s]*(?:liked )?by author\s*$/i;
 
+/** Saved as the date when the screenshot doesn't show one. */
+const NO_DATE = "-";
+// Mobile-app footer under a status: "Insights unavailable", "Create ad", "5 comments", "Like / Comment / Share".
+const COMMENT_COUNT_RE = /^(\d+) comments?$/i;
+const FOOTER_RE = /^(?:Insights unavailable\b.*|Create ad|(?:\S\s+)?(?:Like|Comment|Share|Send))$/i;
+// "David Lugo + 6" = David Lugo and 6 others liked it.
+const LIKERS_RE = /^\S.* \+ (\d+)$/;
+
 /** A short line of icons/numbers like "Q 4", "12 a 3", "| 2[" — the like/comment bar. */
 function isActionRow(t: string): boolean {
   return t.length <= 12 && (/\d/.test(t) || !/[a-z]{2,}/.test(t));
@@ -90,12 +98,18 @@ export function parsePosts(ocr: OcrResult, source: string): Post[] {
     return -1;
   });
 
+  // Cropped screenshot with no date line: treat the whole image as one post starting at the first line.
+  if (dateIdx.length === 0 && lines.length > 0) {
+    dateIdx.push(-1);
+    nameIdx.push(-1);
+  }
+
   const posts: Post[] = [];
   dateIdx.forEach((d, k) => {
     const end = k + 1 < dateIdx.length ? (nameIdx[k + 1] >= 0 ? nameIdx[k + 1] : dateIdx[k + 1]) : lines.length;
     const updated = lines.slice(d + 1, end).map((l) => UPDATED_RE.exec(l.text.trim())).find(Boolean);
     const rawName = updated ? updated[1] : nameIdx[k] >= 0 ? lines[nameIdx[k]].text.trim() : "";
-    const date = DATE_RE.exec(lines[d].text.trim())![1];
+    const date = d >= 0 ? DATE_RE.exec(lines[d].text.trim())![1] : NO_DATE;
 
     // "Megan Raddell • Alyse Brodhead" (or "▸") means Megan posted on Alyse's wall.
     const wall = rawName.split(/\s*[•▸►>]\s*/);
@@ -106,11 +120,30 @@ export function parsePosts(ocr: OcrResult, source: string): Post[] {
     const commentList: Comment[] = [];
     let mode: "body" | "after" = "body";
     let commentX = 0;
+    let inFooter = false;
+    let footerLikes = 0;
+    let footerComments = 0;
 
     for (let i = d + 1; i < end; i++) {
       const l = lines[i];
       const t = l.text.trim();
       if (!t) continue;
+
+      const count = COMMENT_COUNT_RE.exec(t);
+      if (commentList.length === 0 && (count || FOOTER_RE.test(t))) {
+        mode = "after";
+        inFooter = true;
+        if (count) footerComments = Number(count[1]);
+        continue;
+      }
+      if (inFooter && commentList.length === 0 && l.x < 0.12) {
+        // Likes are bottom left: "David Lugo + 6", a bare number, or a single person's name.
+        const likers = LIKERS_RE.exec(t);
+        if (likers) footerLikes = Number(likers[1]) + 1;
+        else if (/^\d+$/.test(t)) footerLikes = Number(t);
+        else if (hasWords(t)) footerLikes = 1;
+        continue;
+      }
 
       const header = COMMENT_HEADER_RE.exec(t);
       if (header && hasWords(header[1])) {
@@ -151,6 +184,10 @@ export function parsePosts(ocr: OcrResult, source: string): Post[] {
       ...parseActionRow(actionRow),
       commentList: commentList.filter((c) => c.name && c.text),
     };
+    if (inFooter) {
+      post.likes = Math.max(post.likes, footerLikes);
+      post.comments = Math.max(post.comments, footerComments);
+    }
     post.comments = Math.max(post.comments, post.commentList.length);
     if (wall.length > 1) {
       post.skip = true;
@@ -216,7 +253,7 @@ function main(): void {
     for (const r of results) {
       const parsed = parsePosts(r, path.basename(r.file));
       if (parsed.length === 0) {
-        console.warn(`  ! ${path.basename(r.file)}: no post found (no date line recognized)`);
+        console.warn(`  ! ${path.basename(r.file)}: no post found (no text recognized)`);
       }
       added.push(...parsed);
     }
