@@ -24,18 +24,19 @@ const MIME: Record<string, string> = {
 
 // Re-scan the data folder at most every few seconds, so new friends/statuses
 // show up without restarting the server.
-let cache: { at: number; byId: Map<string, Status> } | null = null;
+let cache: { at: number; byId: Map<string, Status>; avatars: Map<string, string> } | null = null;
 let lastWarnings = "";
-async function getStatuses(): Promise<Map<string, Status>> {
+async function load(): Promise<NonNullable<typeof cache>> {
   if (!cache || Date.now() - cache.at > 5000) {
-    const { statuses, warnings } = await loadStatuses(DATA_DIR);
+    const { statuses, warnings, avatars } = await loadStatuses(DATA_DIR);
     const w = warnings.join("\n");
     if (w && w !== lastWarnings) console.warn(w);
     lastWarnings = w;
-    cache = { at: Date.now(), byId: new Map(statuses.map((s) => [s.id, s])) };
+    cache = { at: Date.now(), byId: new Map(statuses.map((s) => [s.id, s])), avatars };
   }
-  return cache.byId;
+  return cache;
 }
+const getStatuses = async () => (await load()).byId;
 
 function sendJson(res: http.ServerResponse, code: number, body: unknown): void {
   res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -75,6 +76,13 @@ const server = http.createServer(async (req, res) => {
     if (reveal) {
       const s = (await getStatuses()).get(reveal[1]);
       return s ? sendJson(res, 200, s) : sendJson(res, 404, { error: "not found" });
+    }
+
+    // Profile photos, only requested by the page after Reveal.
+    const avatar = p.match(/^\/api\/avatar\/([a-f0-9]+)$/);
+    if (avatar) {
+      const file = (await load()).avatars.get(avatar[1]);
+      return file ? sendFile(res, file, "no-cache") : sendJson(res, 404, { error: "not found" });
     }
 
     // Static files from /public (no path traversal).
